@@ -11,7 +11,6 @@ const categories = [
   "Mens-Cosmetics",
   "Womens-Cosmetics",
   "Kids-Cosmetics",
-  "New Born",
 ];
 
 const emptyForm = {

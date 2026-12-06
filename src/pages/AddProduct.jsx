@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import adminApi from "../api/client";
 import Layout from "../components/Layout";
@@ -30,7 +31,7 @@ function createColor() {
   return {
     colorName: "",
     colorCode: "#000000",
-    lowStockThreshold: 5,
+    lowStockThreshold: 2,
     images: [],
     imageUrls: [""],
     sizes: [
@@ -39,6 +40,8 @@ function createColor() {
         stock: "",
         price: "",
         originalPrice: "",
+        weight: "",
+        deliveryWeight: "",
       },
     ],
   };
@@ -88,9 +91,13 @@ export default function AddProduct() {
   const isCosmetic = cosmeticCategories.includes(
     product.category
   );
+
   const isKids = product.category === "Kids";
   const isJewellery = product.category === "Jewellery";
   const isNewBorn = product.category === "New Born";
+
+  // Jewellery and Cosmetics need separate product and delivery weights.
+  const hasSeparateWeights = isJewellery || isCosmetic;
 
   const handleCategoryChange = (value) => {
     setProduct((previous) => ({
@@ -133,6 +140,8 @@ export default function AddProduct() {
                   stock: "",
                   price: "",
                   originalPrice: "",
+                  weight: "",
+                  deliveryWeight: "",
                 },
               ],
             }
@@ -284,6 +293,38 @@ export default function AddProduct() {
       return;
     }
 
+    // Validate actual and delivery weights for Jewellery/Cosmetics.
+    if (hasSeparateWeights) {
+      const hasInvalidWeights = product.colors.some((color) =>
+        color.sizes.some(
+          (size) =>
+            Number(size.weight || 0) <= 0 ||
+            Number(size.deliveryWeight || 0) <= 0
+        )
+      );
+
+      if (hasInvalidWeights) {
+        alert(
+          "Enter both Product Weight and Delivery Weight greater than 0 for every variant."
+        );
+        return;
+      }
+    } else {
+      const hasInvalidDeliveryWeight = product.colors.some(
+        (color) =>
+          color.sizes.some(
+            (size) => Number(size.deliveryWeight || 0) <= 0
+          )
+      );
+
+      if (hasInvalidDeliveryWeight) {
+        alert(
+          "Enter Delivery Weight greater than 0 for every size."
+        );
+        return;
+      }
+    }
+
     try {
       setLoading(true);
 
@@ -320,7 +361,7 @@ export default function AddProduct() {
           lowStockThreshold: Number(
             color.lowStockThreshold === "" ||
               color.lowStockThreshold === undefined
-              ? 5
+              ? 2
               : color.lowStockThreshold
           ),
           imageCount: color.images.length,
@@ -336,6 +377,16 @@ export default function AddProduct() {
             originalPrice: Number(
               size.originalPrice || 0
             ),
+
+            // Actual product weight.
+            weight:
+              size.weight === "" ||
+              size.weight === undefined
+                ? null
+                : Number(size.weight),
+
+            // Packed delivery weight.
+            deliveryWeight: Number(size.deliveryWeight || 0),
           })),
           images: [],
         })
@@ -539,7 +590,7 @@ export default function AddProduct() {
                   <input
                     type="number"
                     min="0"
-                    placeholder="5"
+                    placeholder="2"
                     className="border p-4 rounded-xl w-40"
                     value={color.lowStockThreshold}
                     onChange={(e) =>
@@ -655,7 +706,7 @@ export default function AddProduct() {
               {color.sizes.map((size, sizeIndex) => (
                 <div
                   key={sizeIndex}
-                  className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-4"
+                  className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-4 mb-4"
                 >
                   {isCosmetic ? (
                     <input
@@ -758,6 +809,70 @@ export default function AddProduct() {
                       )
                     }
                   />
+
+                  {hasSeparateWeights ? (
+                    <>
+                      <input
+                        type="number"
+                        placeholder="Product Weight (g)"
+                        aria-label="Actual Product Weight in grams"
+                        title="Enter actual product weight in grams"
+                        min="0.01"
+                        step="0.01"
+                        className="border p-4 rounded-xl"
+                        value={size.weight ?? ""}
+                        onChange={(e) =>
+                          handleSizeChange(
+                            colorIndex,
+                            sizeIndex,
+                            "weight",
+                            e.target.value
+                          )
+                        }
+                        required
+                      />
+
+                      <input
+                        type="number"
+                        placeholder="Delivery Weight (g)"
+                        aria-label="Packed Delivery Weight in grams"
+                        title="Enter packed weight including box and packaging"
+                        min="0.01"
+                        step="0.01"
+                        className="border p-4 rounded-xl"
+                        value={size.deliveryWeight ?? ""}
+                        onChange={(e) =>
+                          handleSizeChange(
+                            colorIndex,
+                            sizeIndex,
+                            "deliveryWeight",
+                            e.target.value
+                          )
+                        }
+                        required
+                      />
+                    </>
+                  ) : (
+                    <input
+                      type="number"
+                      placeholder="Delivery Weight (g)"
+                      aria-label="Delivery Weight in grams"
+                      title="Enter packed product weight in grams"
+                      min="0.01"
+                      step="0.01"
+                      className="border p-4 rounded-xl"
+                      value={size.deliveryWeight ?? ""}
+                      onChange={(e) =>
+                        handleSizeChange(
+                          colorIndex,
+                          sizeIndex,
+                          "deliveryWeight",
+                          e.target.value
+                        )
+                      }
+                      required
+                    />
+                  )}
 
                   <input
                     type="number"

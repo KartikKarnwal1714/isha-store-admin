@@ -33,6 +33,8 @@ const emptySize = () => ({
   stock: "",
   price: "",
   originalPrice: "",
+  weight: "",
+  deliveryWeight: "",
   sku: "",
   barcode: "",
 });
@@ -40,7 +42,7 @@ const emptySize = () => ({
 const emptyColor = () => ({
   colorName: "",
   colorCode: "#000000",
-  lowStockThreshold: 5,
+  lowStockThreshold: 2,
   existingImages: [],
   images: [],
   imageUrls: [""],
@@ -69,6 +71,7 @@ function FilePreview({ file, onRemove }) {
         alt={file.name}
         className="h-24 w-24 rounded-xl object-cover"
       />
+
       <button
         type="button"
         onClick={onRemove}
@@ -88,6 +91,7 @@ export default function EditProduct() {
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
   const [notFound, setNotFound] = useState(false);
+
   const [availableSubcategories, setAvailableSubcategories] =
     useState([]);
 
@@ -119,12 +123,15 @@ export default function EditProduct() {
           ? p.colors.map((color) => ({
               colorName: color.colorName || "",
               colorCode: color.colorCode || "#000000",
-              lowStockThreshold: color.lowStockThreshold ?? 5,
+              lowStockThreshold: color.lowStockThreshold ?? 2,
+
               existingImages: Array.isArray(color.images)
                 ? color.images.filter(Boolean)
                 : [],
+
               images: [],
               imageUrls: [""],
+
               sizes:
                 Array.isArray(color.sizes) &&
                 color.sizes.length > 0
@@ -133,6 +140,19 @@ export default function EditProduct() {
                       stock: size.stock ?? "",
                       price: size.price ?? "",
                       originalPrice: size.originalPrice ?? "",
+
+                      // Actual product weight.
+                      weight: size.weight ?? "",
+
+                      // Use old weight as fallback for older products.
+                      deliveryWeight:
+                        Number(size.deliveryWeight || 0) > 0
+                          ? size.deliveryWeight
+                          : (["Jewellery", ...cosmeticCategories].includes(p.category)
+                              ? ""
+                              : size.weight ?? ""),
+                      
+
                       sku: size.sku || "",
                       barcode: size.barcode || "",
                     }))
@@ -190,6 +210,8 @@ export default function EditProduct() {
   const isKids = product.category === "Kids";
   const isJewellery = product.category === "Jewellery";
 
+  const hasSeparateWeights = isJewellery || isCosmetic;
+
   const updateColor = (colorIndex, updater) => {
     setProduct((prev) => ({
       ...prev,
@@ -208,6 +230,7 @@ export default function EditProduct() {
         ...prev,
         category: value,
         subCategory: "",
+
         colors: kindChanged
           ? prev.colors.map((color) => ({
               ...color,
@@ -364,6 +387,32 @@ export default function EditProduct() {
       return;
     }
 
+    // Validate weights before updating.
+    const hasInvalidWeights = product.colors.some((color) =>
+      color.sizes.some((size) => {
+        const invalidProductWeight =
+          hasSeparateWeights &&
+          Number(size.weight || 0) <= 0;
+
+        const invalidDeliveryWeight =
+          Number(size.deliveryWeight || 0) <= 0;
+
+        return (
+          invalidProductWeight ||
+          invalidDeliveryWeight
+        );
+      })
+    );
+
+    if (hasInvalidWeights) {
+      alert(
+        hasSeparateWeights
+          ? "Enter both Product Weight and Delivery Weight greater than 0 for every variant."
+          : "Enter Delivery Weight greater than 0 for every size."
+      );
+      return;
+    }
+
     try {
       setLoading(true);
 
@@ -380,6 +429,7 @@ export default function EditProduct() {
       const firstSize = product.colors?.[0]?.sizes?.[0];
 
       formData.append("price", Number(firstSize?.price || 0));
+
       formData.append(
         "originalPrice",
         Number(firstSize?.originalPrice || 0)
@@ -388,22 +438,41 @@ export default function EditProduct() {
       const colorsWithoutFiles = product.colors.map((color) => ({
         colorName: color.colorName,
         colorCode: color.colorCode,
+
         lowStockThreshold: Number(
           color.lowStockThreshold === "" ||
             color.lowStockThreshold === undefined
-            ? 5
+            ? 2
             : color.lowStockThreshold
         ),
+
         imageCount: color.images.length,
         existingImages: color.existingImages,
+
         imageUrls: color.imageUrls.filter(
           (url) => url && url.length > 0
         ),
+
         sizes: color.sizes.map((size) => ({
           size: isJewellery ? "Default" : size.size,
           stock: Number(size.stock || 0),
           price: Number(size.price || 0),
           originalPrice: Number(size.originalPrice || 0),
+
+          // Actual product weight.
+          weight: hasSeparateWeights
+            ? (
+                size.weight === "" ||
+                size.weight === undefined ||
+                size.weight === null
+                  ? null
+                  : Number(size.weight)
+              )
+            : Number(size.deliveryWeight || 0),
+
+          // Packed delivery weight.
+          deliveryWeight: Number(size.deliveryWeight || 0),
+
           sku: size.sku || "",
           barcode: size.barcode || "",
         })),
@@ -456,6 +525,7 @@ export default function EditProduct() {
           <p className="mb-5 text-xl font-semibold">
             Product not found.
           </p>
+
           <button
             type="button"
             onClick={() => navigate("/products")}
@@ -473,6 +543,7 @@ export default function EditProduct() {
       <div className="mx-auto max-w-7xl">
         <div className="mb-8 flex items-center justify-between">
           <h1 className="text-4xl font-bold">Edit Product</h1>
+
           <button
             type="button"
             onClick={() => navigate("/products")}
@@ -517,19 +588,27 @@ export default function EditProduct() {
                 }
               />
 
-              <select
-                className="rounded-xl border p-4"
-                value={product.category}
-                onChange={(event) =>
-                  handleCategoryChange(event.target.value)
-                }
-              >
-                {categories.map((category) => (
-                  <option key={category} value={category}>
-                    {category}
-                  </option>
-                ))}
-              </select>
+             <select
+  className="rounded-xl border p-4"
+  value={product.category}
+  onChange={(event) =>
+    handleCategoryChange(event.target.value)
+  }
+>
+  {/* Preserve the category of existing New Born products without
+      showing it as an available category option. */}
+  {product.category === "New Born" && (
+    <option value="New Born" hidden>
+      New Born
+    </option>
+  )}
+
+  {categories.map((category) => (
+    <option key={category} value={category}>
+      {category}
+    </option>
+  ))}
+</select>
 
               <select
                 className="rounded-xl border p-4"
@@ -543,6 +622,7 @@ export default function EditProduct() {
                 required
               >
                 <option value="">Select Sub Category</option>
+
                 {availableSubcategories.map((subcategory) => (
                   <option
                     key={subcategory._id}
@@ -593,6 +673,7 @@ export default function EditProduct() {
                   <h2 className="text-2xl font-bold">
                     Color Variant {colorIndex + 1}
                   </h2>
+
                   <ColorStockBadge color={color} />
                 </div>
 
@@ -645,7 +726,7 @@ export default function EditProduct() {
                   <input
                     type="number"
                     min="0"
-                    placeholder="5"
+                    placeholder="2"
                     className="w-40 rounded-xl border p-4"
                     value={color.lowStockThreshold}
                     onChange={(event) =>
@@ -717,6 +798,7 @@ export default function EditProduct() {
                       colorIndex,
                       event.target.files
                     );
+
                     event.target.value = "";
                   }}
                 />
@@ -804,11 +886,11 @@ export default function EditProduct() {
                 </div>
               )}
 
-              {/* SIZES */}
+              {/* SIZES AND WEIGHTS */}
               {color.sizes.map((size, sizeIndex) => (
                 <div
                   key={sizeIndex}
-                  className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-5"
+                  className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
                 >
                   {isCosmetic ? (
                     <input
@@ -915,9 +997,77 @@ export default function EditProduct() {
                     }
                   />
 
+                  {hasSeparateWeights ? (
+                    <>
+                      {/* ACTUAL PRODUCT WEIGHT */}
+                      <input
+                        type="number"
+                        placeholder="Product Weight (g)"
+                        aria-label="Actual Product Weight in grams"
+                        title="Enter actual product weight in grams"
+                        min="0.01"
+                        step="0.01"
+                        className="rounded-xl border p-4"
+                        value={size.weight ?? ""}
+                        onChange={(event) =>
+                          handleSizeChange(
+                            colorIndex,
+                            sizeIndex,
+                            "weight",
+                            event.target.value
+                          )
+                        }
+                        required
+                      />
+
+                      {/* PACKED DELIVERY WEIGHT */}
+                      <input
+                        type="number"
+                        placeholder="Delivery Weight (g)"
+                        aria-label="Packed Delivery Weight in grams"
+                        title="Enter packed weight including box and packaging"
+                        min="0.01"
+                        step="0.01"
+                        className="rounded-xl border p-4"
+                        value={size.deliveryWeight ?? ""}
+                        onChange={(event) =>
+                          handleSizeChange(
+                            colorIndex,
+                            sizeIndex,
+                            "deliveryWeight",
+                            event.target.value
+                          )
+                        }
+                        required
+                      />
+                    </>
+                  ) : (
+                    /* OTHER CATEGORIES */
+                    <input
+                      type="number"
+                      placeholder="Delivery Weight (g)"
+                      aria-label="Delivery Weight in grams"
+                      title="Enter packed product weight in grams"
+                      min="0.01"
+                      step="0.01"
+                      className="rounded-xl border p-4"
+                      value={size.deliveryWeight ?? ""}
+                      onChange={(event) =>
+                        handleSizeChange(
+                          colorIndex,
+                          sizeIndex,
+                          "weight",
+                          event.target.value
+                        )
+                      }
+                      required
+                    />
+                  )}
+
                   <input
                     type="number"
                     placeholder="Stock"
+                    min="0"
                     className="rounded-xl border p-4"
                     value={size.stock}
                     onChange={(event) =>

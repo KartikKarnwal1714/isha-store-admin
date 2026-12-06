@@ -6,7 +6,6 @@ export const categories = [
   "Mens-Cosmetics",
   "Womens-Cosmetics",
   "Kids-Cosmetics",
-  "New Born",
 ];
 
 export const subCategories = {
