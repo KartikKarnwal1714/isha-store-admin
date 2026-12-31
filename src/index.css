@@ -1,0 +1,18 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+/* Responsive admin containment: let tables scroll inside their existing wrappers. */
+#root { min-width: 0; width: 100%; }
+.admin-content { overflow-wrap: anywhere; }
+@media (max-width: 1023px) {
+  .admin-content .grid > *, .admin-content .flex > * { min-width: 0; }
+  #root .grid > * { min-width: 0; }
+}
+.admin-content input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+.admin-content select, .admin-content textarea { min-width: 0; max-width: 100%; }
+.admin-content .overflow-x-auto { max-width: 100%; }
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px; max-width: 100%; }
+  .admin-content button, .admin-content a { overflow-wrap: anywhere; }
+  .admin-content .recharts-responsive-container { min-width: 0; }
+}
